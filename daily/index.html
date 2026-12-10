@@ -122,7 +122,8 @@ function signInView(){phase='idle';P(`<p>Pick a username and password. Your user
   if(!/^[A-Za-z0-9_]{3,20}$/.test(un)){$('st').textContent='Username: 3 to 20 letters, numbers or _';return}if(pw.length<6){$('st').textContent='Password needs at least 6 characters.';return}
   $('si').disabled=$('su').disabled=true;$('st').textContent=up?'Creating account…':'Signing in…';
   if(up){const {data:taken}=await sb.from('profiles').select('id').ilike('name',un).maybeSingle();if(taken){$('si').disabled=$('su').disabled=false;$('st').textContent='That username is taken.';return}}
-  const {data,error}=up?await sb.auth.signUp({email:uMail(un),password:pw}):await sb.auth.signInWithPassword({email:uMail(un),password:pw});$('si').disabled=$('su').disabled=false;
+  const to=new Promise(r=>setTimeout(()=>r({data:{},error:{message:'No reply from the server. Reload the page and try again.'}}),12000));
+  const {data,error}=await Promise.race([up?sb.auth.signUp({email:uMail(un),password:pw}):sb.auth.signInWithPassword({email:uMail(un),password:pw}),to]);$('si').disabled=$('su').disabled=false;
   if(error){$('st').textContent=/already registered|already exists/i.test(error.message)?'That username is taken. If it is yours, tap Sign in.':/invalid login/i.test(error.message)?'Wrong username or password. New here? Tap Create account.':error.message;return}
   if(!data.session){$('st').textContent='Account made but Supabase is still asking for email confirmation. It needs switching off.';return}
   if(up){const r=await sb.from('profiles').upsert({id:data.session.user.id,name:un});if(r.error){$('st').textContent=r.error.message;return}}
@@ -160,7 +161,13 @@ function loop(now){const dt=Math.min(.05,(now-pt)/1000);pt=now;
   if(steady>1.2){phase='swing';armT=now;sw={t:0,peak:0,yaw:0};$('msg').textContent='Swing!';if(a)a.style.stroke='#ffd23f';beep(880,.15);buzz(80)}}
  else if(phase=='swing'){if(sw.t&&now-sw.t>300)shoot();else if(now-armT>6000){phase='address';steady=0;$('msg').textContent='Too slow. Hold still again';const a=$('arc');if(a)a.style.stroke='#fff'}}
  requestAnimationFrame(loop)}
-(async()=>{header();if(online){const {data}=await sb.auth.getSession();await loadUser(data.session);sb.auth.onAuthStateChange(async(ev,session)=>{if(ev=='SIGNED_IN'||ev=='SIGNED_OUT'){await loadUser(session);if(phase=='idle')home()}})}home();requestAnimationFrame(loop)})();
+(async()=>{header();requestAnimationFrame(loop);
+ if(online){let session=null;try{const {data}=await sb.auth.getSession();session=data.session;
+   if(session){const {error}=await sb.auth.getUser();if(error){await sb.auth.signOut({scope:'local'});session=null}}}catch(e){try{await sb.auth.signOut({scope:'local'})}catch(_){}session=null}
+  await loadUser(session);
+  // never call Supabase inside this callback directly: it can deadlock the auth lock
+  sb.auth.onAuthStateChange((ev,sess)=>{if(ev=='SIGNED_OUT')setTimeout(async()=>{await loadUser(null);if(phase=='idle')home()},0)})}
+ home()})();
 }
 </script>
 </body></html>
