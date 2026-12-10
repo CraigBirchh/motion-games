@@ -39,6 +39,8 @@ input{font:16px Archivo,sans-serif;padding:13px;border-radius:12px;border:2px so
 h2{font:22px/1.1 'Archivo Black',sans-serif;margin:18px 0 4px}
 table{width:100%;border-collapse:collapse}td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}td:first-child{width:2.2em;color:var(--dim);text-align:left}td.n{text-align:left;overflow:hidden;text-overflow:ellipsis;max-width:0;width:100%}
 tr.me td{color:var(--gold);font-weight:800}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}.tabs button{min-height:44px;font-size:15px}.tabs button.on{background:#fff;color:#0d2a1a}
+.rank{font:20px/1.2 'Archivo Black',sans-serif;color:var(--ink)!important;text-align:center;margin:8px 0!important}.rank b{color:var(--gold)}
 .note{font-size:13px;color:var(--dim)}
 .warn{background:#3a2a10;color:#ffe2a6;border-radius:12px;padding:10px 12px;font-size:14px}
 </style>
@@ -61,6 +63,8 @@ function course(seed){const r=rngFrom(seed);return{pin:Math.round(55+r()*165),wi
 const TODAY=course('pin-'+DAY);
 $('date').textContent=new Date(DAY+'T12:00:00Z').toLocaleDateString(undefined,{day:'numeric',month:'short'});
 /* state */
+let YD=(()=>{try{return localStorage.getItem('dp_units')=='yd'}catch(e){return false}})(),tab='today';
+const U=(m,dp=0)=>`${(YD?m*1.0936:m).toFixed(dp)} ${YD?'yd':'m'}`,US=()=>YD?'yd':'m';
 let user=null,profile=null,mine=null,practice=false,cur=TODAY,phase='idle',steady=0,armT=0,sw=null,club=0,pending=null,token=null;
 const LS=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 /* sensors */
@@ -72,12 +76,12 @@ let ac=null;const beep=(f,d,v=.12)=>{try{ac=ac||new (window.AudioContext||window
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 const askMotion=async()=>{try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}beep(660,.04,.03)};
 /* helpers */
-const windTxt=w=>{const[h,c]=w,s=Math.hypot(h,c);if(s<.5)return'No wind';const d=[];if(Math.abs(h)>.4)d.push(h>0?'helping':'into you');if(Math.abs(c)>.4)d.push(c>0?'left to right':'right to left');return`Wind ${s.toFixed(0)} m/s ${d.join(', ')}`};
+const windTxt=w=>{const[h,c]=w,s=Math.hypot(h,c);if(s<.5)return'No wind';const d=[];if(Math.abs(h)>.4)d.push(h>0?'helping':'into you');if(Math.abs(c)>.4)d.push(c>0?'left to right':'right to left');return`Wind ${YD?(s*2.237).toFixed(0)+' mph':s.toFixed(0)+' m/s'} ${d.join(', ')}`};
 const suggest=c=>{let b=0,bd=1e9;CLUBS.forEach(([,d],i)=>{const x=Math.abs(d*(1+c.wind[0]*.012)-c.pin);if(x<bd){bd=x;b=i}});return CLUBS[b][0]};
-const P=h=>{$('panel').innerHTML=h};
-function header(){$('big').innerHTML=`${cur.pin}<small>m</small>`;$('sub').textContent=windTxt(cur.wind)+' · Caddie: '+suggest(cur);
+const P=h=>{$('panel').innerHTML=h+(phase=='idle'?`<button id="un" style="background:none;min-height:40px;color:var(--dim);font-weight:600;font-size:14px">Units: ${YD?'yards':'metres'} (tap to switch)</button>`:'');const u=$('un');if(u)u.onclick=()=>{YD=!YD;try{localStorage.setItem('dp_units',YD?'yd':'m')}catch(e){}home()}};
+function header(){$('big').innerHTML=`${(YD?cur.pin*1.0936:cur.pin).toFixed(0)}<small>${US()}</small>`;$('sub').textContent=windTxt(cur.wind)+' · Caddie: '+suggest(cur);
  $('acct').textContent=user?(profile?profile.name:'Account'):(online?'Sign in':'');$('acct').onclick=()=>user?accountView():signInView()}
-const lrls=s=>[Math.abs(s.long)<1?'pin high':`${Math.abs(s.long).toFixed(0)} m ${s.long>0?'long':'short'}`,Math.abs(s.side)<1?'straight':`${Math.abs(s.side).toFixed(0)} m ${s.side>0?'right':'left'}`].join(', ');
+const lrls=s=>[Math.abs(s.long)<1?'pin high':`${U(Math.abs(s.long))} ${s.long>0?'long':'short'}`,Math.abs(s.side)<1?'straight':`${U(Math.abs(s.side))} ${s.side>0?'right':'left'}`].join(', ');
 function green(shots,hl){const sc=v=>Math.max(-28,Math.min(28,v));return`<svg class="green" viewBox="-30 -30 60 60"><circle r="14" fill="#2f9a52"/><circle r="22" fill="none" stroke="#1d5c35" stroke-width=".5"/><circle r=".9" fill="#111"/><line x1="0" y1="0" x2="0" y2="-7" stroke="#fff" stroke-width=".4"/><path d="M0 -7 L4 -6 L0 -5Z" fill="#ff4250"/>${shots.map(s=>`<circle cx="${sc(+s.side||0).toFixed(1)}" cy="${sc(-(+s.long||0)).toFixed(1)}" r="${s===hl?1.5:.9}" fill="${s===hl?'#ffd23f':'#ffffff77'}"/>`).join('')}</svg>`}
 const untilNext=()=>{const n=new Date();const m=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()+1)-n;const h=Math.floor(m/36e5),mi=Math.floor(m%36e5/6e4);return`${h}h ${mi}m`};
 /* views */
@@ -86,17 +90,32 @@ async function home(){practice=false;cur=TODAY;phase='idle';header();
  if(!user){P(`<p>One shot a day. Everyone gets the same pin and wind. Sign in to post your score.</p><button class="main" id="si">Sign in to play</button><button id="pr">Practice on a random pin</button>${await boardHTML(false)}`);$('si').onclick=signInView;$('pr').onclick=()=>begin(true);return}
  if(!profile){nameView();return}
  if(mine&&mine.distance==null&&!token){P(`<div id="msg">No score today</div><p style="text-align:center">You started today's shot but it was never posted, so it's used up.</p><p class="note" style="text-align:center">Next pin in ${untilNext()}</p>${await boardHTML(true)}<button id="pr">Practice on a random pin</button>`);$('pr').onclick=()=>begin(true);return}
- if(mine&&mine.distance!=null){P(`<div id="msg">${(+mine.distance).toFixed(1)} m from the pin</div><p style="text-align:center">${esc(mine.club)} · ${lrls(mine)}</p><p class="note" style="text-align:center">Next pin in ${untilNext()}</p>${await boardHTML(true)}<button id="pr">Practice on a random pin</button>`);$('pr').onclick=()=>begin(true);return}
+ if(mine&&mine.distance!=null){P(`<div id="msg">${U(+mine.distance,1)} from the pin</div><p style="text-align:center">${esc(mine.club)} · ${lrls(mine)}</p><p class="note" style="text-align:center">Next pin in ${untilNext()}</p>${await boardHTML(true)}<button id="pr">Practice on a random pin</button>`);$('pr').onclick=()=>begin(true);return}
  P(`<p>You get <b>one</b> shot at today's pin. Practise first if you want.</p><button class="main" id="go">Take today's shot</button><button id="pr">Practice on a random pin</button>${await boardHTML(false)}`);
  $('go').onclick=confirmShot;$('pr').onclick=()=>begin(true)}
 function confirmShot(){P(`<div id="msg">One and done</div><p style="text-align:center">Once you tap Start, this is your shot for today. Leaving, reloading or losing signal from here uses it up with no score.</p><button class="main" id="ok">Start my shot</button><button id="bk">Not yet</button>`);$('bk').onclick=home;
  $('ok').onclick=async()=>{$('ok').disabled=true;await askMotion();await new Promise(r=>setTimeout(r,700));if(!motOK){P(`<div class="warn">This page isn't getting your phone's motion sensors, so your shot hasn't started. Open it in Safari or Chrome on your phone and allow motion access.</div><button class="main" id="bk">Back</button>`);$('bk').onclick=home;return}const {data,error}=await sb.rpc('start_shot');if(error){await loadMine();if(/already/.test(error.message)){home();return}P(`<div class="warn">Couldn't start: ${esc(error.message)}</div><button class="main" id="bk">Back</button>`);$('bk').onclick=home;return}token=data;begin(false)}}
-async function boardHTML(showAll){if(!online)return'';const {data,error}=await sb.from('scores').select('distance,club,long,side,user_id,profiles(name)').eq('day',DAY).not('distance','is',null).order('distance',{ascending:true}).limit(100);
- if(error)return`<p class="note">Couldn't load the leaderboard.</p>`;
- if(!data.length)return`<h2>Today's board</h2><p class="note">No shots yet today. Be first.</p>`;
- if(!showAll)return`<h2>Today's board</h2><p class="note">${data.length} player${data.length>1?'s have':' has'} played. Take your shot to see the scores.</p>`;
- const me=data.find(r=>user&&r.user_id==user.id);
- return`<h2>Today's board</h2>${green(data,me)}<table>${data.map((r,i)=>`<tr class="${user&&r.user_id==user.id?'me':''}"><td>${i+1}</td><td class="n">${esc(r.profiles?.name||'?')}</td><td>${esc(r.club)}</td><td><b>${(+r.distance).toFixed(1)} m</b></td></tr>`).join('')}</table>`}
+const ord=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
+const monday=()=>{const d=new Date(DAY+'T00:00:00Z'),w=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-w);return d.toISOString().slice(0,10)};
+async function boardHTML(showAll){if(!online)return'';
+ if(!showAll){const {count}=await sb.from('scores').select('id',{count:'exact',head:true}).eq('day',DAY).not('distance','is',null);
+  return`<h2>Leaderboard</h2><p class="note">${count?`${count} player${count>1?'s have':' has'} played today. Take your shot to see the board and where you rank.`:'No shots yet today. Be first.'}</p>`}
+ return`<h2>Leaderboard</h2><div class="tabs">${[['today','Today'],['week','This week'],['all','All time']].map(([k,l])=>`<button data-tab="${k}" class="${tab==k?'on':''}">${l}</button>`).join('')}</div><div id="board">${await boardBody()}</div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x.dataset.tab==tab));$('board').innerHTML='<p class="note">Loading…</p>';$('board').innerHTML=await boardBody()});
+async function boardBody(){const meId=user&&user.id;
+ if(tab=='today'){const {data,error}=await sb.from('scores').select('distance,club,long,side,user_id,profiles(name)').eq('day',DAY).not('distance','is',null).order('distance',{ascending:true}).limit(500);
+  if(error)return`<p class="note">Couldn't load the leaderboard.</p>`;if(!data.length)return`<p class="note">No finished shots yet today.</p>`;
+  const i=data.findIndex(r=>r.user_id==meId),me=data[i];
+  return`${me?`<p class="rank">You're <b>${ord(i+1)}</b> of ${data.length} today</p>`:''}${green(data,me)}<table>${data.map((r,k)=>`<tr class="${r.user_id==meId?'me':''}"><td>${k+1}</td><td class="n">${esc(r.profiles?.name||'?')}</td><td>${esc(r.club||'')}</td><td><b>${U(+r.distance,1)}</b></td></tr>`).join('')}</table>`}
+ let q=sb.from('scores').select('distance,day,user_id,profiles(name)').not('distance','is',null).order('day',{ascending:false}).limit(5000);if(tab=='week')q=q.gte('day',monday());
+ const {data,error}=await q;if(error)return`<p class="note">Couldn't load the leaderboard.</p>`;if(!data.length)return`<p class="note">No shots yet.</p>`;
+ const best={},pl={};for(const r of data){if(!best[r.day]||+r.distance<+best[r.day].distance)best[r.day]=r;const o=pl[r.user_id]||(pl[r.user_id]={name:r.profiles?.name||'?',n:0,sum:0,best:1e9,wins:0,id:r.user_id});o.n++;o.sum+=+r.distance;o.best=Math.min(o.best,+r.distance)}
+ for(const d in best)pl[best[d].user_id].wins++;
+ const rows=Object.values(pl).map(o=>({...o,avg:o.sum/o.n}));
+ if(tab=='week')rows.sort((a,b)=>b.n-a.n||a.avg-b.avg);else rows.sort((a,b)=>b.wins-a.wins||a.avg-b.avg);
+ const i=rows.findIndex(r=>r.id==meId);
+ const head=tab=='week'?`<p class="note">Since Monday. Most days played first, then lowest average.</p>`:`<p class="note">Most daily wins, then lowest average.</p>`;
+ return`${i>=0?`<p class="rank">You're <b>${ord(i+1)}</b> of ${rows.length} ${tab=='week'?'this week':'all time'}</p>`:''}${head}<table><tr><td></td><td class="n" style="color:var(--dim)">Player</td><td style="color:var(--dim)">${tab=='week'?'Days':'Wins'}</td><td style="color:var(--dim)">Avg</td></tr>${rows.slice(0,100).map((r,k)=>`<tr class="${r.id==meId?'me':''}"><td>${k+1}</td><td class="n">${esc(r.name)}</td><td>${tab=='week'?r.n:r.wins}</td><td><b>${U(r.avg,1)}</b></td></tr>`).join('')}</table>`}
 function signInView(){phase='idle';P(`<p>Enter your email and we'll send you a sign-in link. No password.</p><input id="em" type="email" autocomplete="email" placeholder="you@example.com"><button class="main" id="send">Send link</button><button id="bk">Back</button><p id="st" class="note"></p>`);
  $('bk').onclick=home;$('send').onclick=async()=>{const em=$('em').value.trim();if(!/.+@.+\..+/.test(em)){$('st').textContent='That email looks wrong.';return}$('send').disabled=true;
   const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});
@@ -109,14 +128,14 @@ function accountView(){P(`<p>Signed in as ${esc(user.email||'')}</p><input id="n
  $('sv').onclick=async()=>{const n=$('nm').value.trim();const {data,error}=await sb.from('profiles').update({name:n}).eq('id',user.id).select().single();if(error){$('st').textContent=/duplicate|unique/i.test(error.message)?'That name is taken.':error.message;return}profile=data;header();$('st').textContent='Saved.'}}
 /* playing */
 async function begin(pr){practice=pr;cur=pr?course('p'+Math.random()):TODAY;header();await askMotion();
- P(`<p>${pr?'Practice: this shot won\'t be saved.':'Today\'s shot. Pick your club.'}</p><div class="clubs">${CLUBS.map(([n,d],i)=>`<button data-i="${i}">${n}<small>${d} m</small></button>`).join('')}</div>${pr?'<button id="bk">Back</button>':''}`);
+ P(`<p>${pr?'Practice: this shot won\'t be saved.':'Today\'s shot. Pick your club.'}</p><div class="clubs">${CLUBS.map(([n,d],i)=>`<button data-i="${i}">${n}<small>${U(d)}</small></button>`).join('')}</div>${pr?'<button id="bk">Back</button>':''}`);
  document.querySelectorAll('.clubs button').forEach(b=>b.onclick=()=>address(+b.dataset.i));if(pr)$('bk').onclick=home;
  setTimeout(()=>{if(!motOK)P(`<div class="warn">This page isn't getting your phone's motion sensors. Open it in Safari or Chrome on your phone and allow motion access.${pr?'':' Today\'s shot is already used, sorry.'}</div><button class="main" id="bk">Back</button>`)||($('bk').onclick=()=>{token=null;home()})},900)}
 function address(i){club=i;phase='address';steady=0;P(`<div id="msg">${CLUBS[i][0]}</div><p style="text-align:center">Grip the phone like a club and hold still.</p><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#17402a" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5" transform="rotate(-90 50 50)"/></svg>`)}
 async function shoot(){phase='result';const[cn,cd]=CLUBS[club],w=cur.wind,p=Math.max(0,(sw.peak-12)/26),eff=Math.min(p/.85,1.12),over=Math.max(0,p-1);
  const carry=cd*Math.pow(eff,.9)*(1+w[0]*.012)*(1+(Math.random()*2-1)*.03),face=Math.max(-12,Math.min(12,sw.yaw*.06+(Math.random()*2-1)*(2+over*10)));
  const side=Math.sin(face*Math.PI/180)*carry+w[1]*carry/40,long=carry-cur.pin,d=Math.hypot(long,side),s={distance:d,club:cn,carry,long,side};
- beep(220,.15,.25);buzz(40);$('big').innerHTML=d<.6?'Ace!':`${d.toFixed(1)}<small>m</small>`;$('sub').textContent=`${cn} · carried ${carry.toFixed(0)} m`;
+ beep(220,.15,.25);buzz(40);$('big').innerHTML=d<.6?'Ace!':`${(YD?d*1.0936:d).toFixed(1)}<small>${US()}</small>`;$('sub').textContent=`${cn} · carried ${U(carry)}`;
  const verdict=d<.6?'In the hole!':d<3?'Stiff!':d<10?'On the green':d<25?'Missed the green':'Way off';
  if(practice||!online){P(`<div id="msg">${verdict}</div><p style="text-align:center">${lrls(s)}</p>${green([s],s)}<button class="main" id="ag">${practice?'Another practice shot':'Play again'}</button><button id="bk">Back</button>`);$('ag').onclick=()=>begin(practice);$('bk').onclick=home;return}
  P(`<div id="msg">${verdict}</div><p style="text-align:center">${lrls(s)}</p><p class="note" style="text-align:center">Posting your score…</p>`);
