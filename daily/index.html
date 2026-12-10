@@ -116,20 +116,24 @@ async function boardBody(){const meId=user&&user.id;
  const i=rows.findIndex(r=>r.id==meId);
  const head=tab=='week'?`<p class="note">Since Monday. Most days played first, then lowest average.</p>`:`<p class="note">Most daily wins, then lowest average.</p>`;
  return`${i>=0?`<p class="rank">You're <b>${ord(i+1)}</b> of ${rows.length} ${tab=='week'?'this week':'all time'}</p>`:''}${head}<table><tr><td></td><td class="n" style="color:var(--dim)">Player</td><td style="color:var(--dim)">${tab=='week'?'Days':'Wins'}</td><td style="color:var(--dim)">Avg</td></tr>${rows.slice(0,100).map((r,k)=>`<tr class="${r.id==meId?'me':''}"><td>${k+1}</td><td class="n">${esc(r.name)}</td><td>${tab=='week'?r.n:r.wins}</td><td><b>${U(r.avg,1)}</b></td></tr>`).join('')}</table>`}
-function signInView(){phase='idle';P(`<p>Sign in or create an account. One account per person.</p><input id="em" type="email" autocomplete="email" placeholder="Email"><input id="pw" type="password" autocomplete="current-password" placeholder="Password (6+ characters)"><button class="main" id="si">Sign in</button><button id="su">Create account</button><button id="bk" style="background:none">Back</button><p id="st" class="note"></p>`);
- $('bk').onclick=home;const go=async up=>{const em=$('em').value.trim(),pw=$('pw').value;if(!/.+@.+\..+/.test(em)){$('st').textContent='That email looks wrong.';return}if(pw.length<6){$('st').textContent='Password needs at least 6 characters.';return}
+const uMail=u=>u.toLowerCase()+'@players.dailypin.invalid';
+function signInView(){phase='idle';P(`<p>Pick a username and password. Your username is your name on the leaderboard.</p><input id="un2" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="Username"><input id="pw" type="password" autocomplete="current-password" placeholder="Password (6+ characters)"><button class="main" id="si">Sign in</button><button id="su">Create account</button><button id="bk" style="background:none">Back</button><p id="st" class="note"></p>`);
+ $('bk').onclick=home;const go=async up=>{const un=$('un2').value.trim(),pw=$('pw').value;
+  if(!/^[A-Za-z0-9_]{3,20}$/.test(un)){$('st').textContent='Username: 3 to 20 letters, numbers or _';return}if(pw.length<6){$('st').textContent='Password needs at least 6 characters.';return}
   $('si').disabled=$('su').disabled=true;$('st').textContent=up?'Creating account…':'Signing in…';
-  const {data,error}=up?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});$('si').disabled=$('su').disabled=false;
-  if(error){$('st').textContent=/already registered|already exists/i.test(error.message)?'That email already has an account. Tap Sign in.':/invalid login/i.test(error.message)?'Wrong email or password. New here? Tap Create account.':error.message;return}
-  if(up&&!data.session){$('st').textContent='Account made, but email confirmation is still switched on in Supabase, so it is waiting for an email.';return}
+  if(up){const {data:taken}=await sb.from('profiles').select('id').ilike('name',un).maybeSingle();if(taken){$('si').disabled=$('su').disabled=false;$('st').textContent='That username is taken.';return}}
+  const {data,error}=up?await sb.auth.signUp({email:uMail(un),password:pw}):await sb.auth.signInWithPassword({email:uMail(un),password:pw});$('si').disabled=$('su').disabled=false;
+  if(error){$('st').textContent=/already registered|already exists/i.test(error.message)?'That username is taken. If it is yours, tap Sign in.':/invalid login/i.test(error.message)?'Wrong username or password. New here? Tap Create account.':error.message;return}
+  if(!data.session){$('st').textContent='Account made but Supabase is still asking for email confirmation. It needs switching off.';return}
+  if(up){const r=await sb.from('profiles').upsert({id:data.session.user.id,name:un});if(r.error){$('st').textContent=r.error.message;return}}
   await loadUser(data.session);home()};
  $('si').onclick=()=>go(false);$('su').onclick=()=>go(true)}
 function nameView(){P(`<p>Pick the name everyone sees on the leaderboard.</p><input id="nm" maxlength="20" placeholder="Your name"><button class="main" id="sv">Save</button><p id="st" class="note"></p>`);
  $('sv').onclick=async()=>{const n=$('nm').value.trim();if(n.length<2){$('st').textContent='At least 2 characters.';return}
   const {data,error}=await sb.from('profiles').upsert({id:user.id,name:n}).select().single();if(error){$('st').textContent=/duplicate|unique/i.test(error.message)?'That name is taken.':error.message;return}profile=data;home()}}
-function accountView(){P(`<p>Signed in as ${esc(user.email||'')}</p><input id="nm" maxlength="20" value="${esc(profile?.name||'')}"><button id="sv">Rename</button><button id="so">Sign out</button><button class="main" id="bk">Back</button><p id="st" class="note"></p>`);
+function accountView(){P(`<p>Signed in as <b>${esc(profile?.name||'')}</b></p><button id="so">Sign out</button><button class="main" id="bk">Back</button><p id="st" class="note"></p>`);
  $('bk').onclick=home;$('so').onclick=async()=>{await sb.auth.signOut();user=profile=mine=null;home()};
- $('sv').onclick=async()=>{const n=$('nm').value.trim();const {data,error}=await sb.from('profiles').update({name:n}).eq('id',user.id).select().single();if(error){$('st').textContent=/duplicate|unique/i.test(error.message)?'That name is taken.':error.message;return}profile=data;header();$('st').textContent='Saved.'}}
+ }
 /* playing */
 async function begin(pr){practice=pr;cur=pr?course('p'+Math.random()):TODAY;header();await askMotion();
  P(`<p>${pr?'Practice: this shot won\'t be saved.':'Today\'s shot. Pick your club.'}</p><div class="clubs">${CLUBS.map(([n,d],i)=>`<button data-i="${i}">${n}<small>${U(d)}</small></button>`).join('')}</div>${pr?'<button id="bk">Back</button>':''}`);
