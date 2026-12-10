@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Phone curling</title>
-<meta name="claude:search" content="A two-player pass-and-play curling game controlled by the phone's motion sensors. Tilt the phone to move the skip's broom, slide the phone forward to deliver the stone, twist it to add curl, and shake it to sweep. Top-down sheet of pebbled ice with red and blue house rings, granite stones and end-by-end scoring. Also known as a curling simulator or motion-controlled curling.">
+<meta name="claude:search" content="A two-player pass-and-play curling game controlled by the phone's motion sensors. Optional AR mode pins the sheet onto the real floor through the camera at an adjustable size. Tilt the phone to move the skip's broom, slide the phone forward to deliver the stone, twist it to add curl, and shake it to sweep. Top-down sheet of pebbled ice with red and blue house rings, granite stones and end-by-end scoring. Also known as a curling simulator or motion-controlled curling.">
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: crisp winter-sport broadcast, cold and clean
@@ -37,8 +37,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-of
 #spin{display:none}
 </style>
 <div id="bug"><div class="tm" id="t0" style="color:var(--red)"><span class="d" style="background:var(--red)"></span><span class="nm" id="n0">Red</span><span class="pt" id="p0">0</span></div><div id="end">End<b id="en">1/3</b><span id="sl">8 stones</span></div><div class="tm" id="t1" style="color:var(--yel)"><span class="d" style="background:var(--yel)"></span><span class="nm" id="n1">Yellow</span><span class="pt" id="p1">0</span></div></div>
-<div class="fig" id="fig"><canvas id="c"></canvas><div id="toast"></div><div id="meter"><i id="mi"></i></div></div>
-<div id="foot"><span id="hint">Tap Start to begin.</span><button class="ghost" id="spin">Spin: none</button></div>
+<style>
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#arbar{position:absolute;left:10px;right:10px;top:10px;display:none;gap:8px;align-items:center;background:rgba(6,16,42,.7);backdrop-filter:blur(8px);border-radius:14px;padding:6px 8px 6px 12px;z-index:2}
+#arbar label{font-size:13px;white-space:nowrap}#arbar input{flex:1;accent-color:#ffc928}#arbar b{font-size:13px;white-space:nowrap}
+#pl{background:#ffc928;color:#2a1d00}
+#arb.on{background:#ffc928;color:#2a1d00}
+</style>
+<div class="fig" id="fig"><video id="cam" autoplay playsinline muted></video><canvas id="c"></canvas>
+<div id="arbar"><label for="sz">Size</label><input type="range" id="sz" min=".3" max="3" step=".05" value="1"><b id="szl"></b><button id="pl">Place</button></div><div id="toast"></div><div id="meter"><i id="mi"></i></div></div>
+<div id="foot"><span id="hint">Tap Start to begin.</span><button class="ghost" id="spin">Spin: none</button><button class="ghost" id="arb">AR</button></div>
 
 <style>
 #ov{position:fixed;inset:0;background:rgba(6,14,36,.88);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5;backdrop-filter:blur(4px)}
@@ -70,11 +78,27 @@ let ac=null;const beep=(f,d,v=.12,ty='sine')=>{try{ac=ac||new (window.AudioConte
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 let tt=0;const say=s=>{const e=$('toast');e.textContent=s;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1600)};
 
-addEventListener('deviceorientation',e=>{if(e.gamma==null)return;orientOK=true;gamma=e.gamma;beta=e.beta});
+/* AR state: world x east, y north, z up, you stand at the origin */
+const D=Math.PI/180,EYE=1.3,VF=65;let ar=false,placed=false,pin={x:0,y:4},dir=[0,1],perp=[1,0],sc=.15,mult=1,Xd=[1,0,0],Yd=[0,1,0],Zd=[0,0,1];
+addEventListener('deviceorientation',e=>{if(e.gamma==null)return;orientOK=true;gamma=e.gamma;beta=e.beta;
+ const a=(e.alpha||0)*D,b=e.beta*D,gm=e.gamma*D,cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(gm),sG=Math.sin(gm);
+ const nx=[cA*cG-sA*sB*sG,cG*sA+cA*sB*sG,-cB*sG],ny=[-cB*sA,cA*cB,sB],nz=[cG*sA*sB+cA*sG,sA*sG-cA*cG*sB,cB*cG];
+ for(let i=0;i<3;i++){Xd[i]+=(nx[i]-Xd[i])*.4;Yd[i]+=(ny[i]-Yd[i])*.4;Zd[i]+=(nz[i]-Zd[i])*.4}});
+const ray=()=>{const v=[-Zd[0],-Zd[1],-Zd[2]];if(v[2]>-.06)return null;const k=EYE/(-v[2]);return k>60?null:{x:v[0]*k,y:v[1]*k}};
+const S=()=>sc*mult;
+const s2w=(x,y)=>[pin.x+dir[0]*(y-TEE)*S()+perp[0]*x*S(),pin.y+dir[1]*(y-TEE)*S()+perp[1]*x*S()];
+function projW(x,y,z){const P=[x,y,z-EYE],zc=-(P[0]*Zd[0]+P[1]*Zd[1]+P[2]*Zd[2]);if(zc<.08)return null;const v=$('cam'),vw=v.videoWidth||1080,vh=v.videoHeight||1440,k=Math.max(cw/vw,ch/vh),Fp=(Math.max(vw,vh)/2)/Math.tan(VF*D/2)*k;
+ const xc=P[0]*Xd[0]+P[1]*Xd[1]+P[2]*Xd[2],yc=P[0]*Yd[0]+P[1]*Yd[1]+P[2]*Yd[2];return{x:cw/2+Fp*xc/zc,y:ch/2-Fp*yc/zc,s:Fp/zc}}
+const projS=(x,y)=>{const[w0,w1]=s2w(x,y);return projW(w0,w1,0)};
+async function setAR(on){ar=on;placed=false;mult=1;const v=$('cam');
+ if(on){try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});v.srcObject=st;await v.play();v.style.display='block'}catch(e){ar=false;say('Camera blocked');}}
+ else{try{v.srcObject&&v.srcObject.getTracks().forEach(x=>x.stop())}catch(e){}v.srcObject=null;v.style.display='none'}
+ if(ar&&(mode=='armed'))mode='aim';$('arbar').style.display=ar?'flex':'none';hud()}
+function placeHere(){const r=ray();if(!r){say('Point at the floor');return}pin=r;const d=Math.hypot(r.x,r.y);dir=[r.x/d,r.y/d];perp=[dir[1],-dir[0]];sc=d/(TEE+3.66);mult=1;$('sz').value=1;placed=true;beep(700,.1);buzz(50);if(mode=='armed')mode='aim';hud()}
 addEventListener('devicemotion',e=>{
  let a=e.acceleration;let v;
  if(a&&a.x!=null)v=[a.x,a.y,a.z];else{const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;const q=[g.x,g.y,g.z];grav=grav?grav.map((x,i)=>x*.9+q[i]*.1):q;v=q.map((x,i)=>x-grav[i])}
- motionOK=true;lin=v;const hm=Math.hypot(v[0],v[1]),m=Math.hypot(...v);
+ motionOK=true;lin=v;const m=Math.hypot(...v),hm=ar?m:Math.hypot(v[0],v[1]);
  shake=shake*.85+m*.15;
  const rr=e.rotationRate,yaw=rr&&rr.alpha!=null?rr.alpha:0,dt=(e.interval||16)/(e.interval>1?1000:1);
  if(mode=='armed'&&!push&&hm>4.5&&t-armedAt>.4)push={start:t,peak:hm,yaw:0};
@@ -93,6 +117,11 @@ function hud(){for(const i of[0,1]){$('n'+i).textContent=names[i];$('p'+i).textC
  $('en').textContent=Math.min(endNo+1,ENDS)+'/'+ENDS;$('sl').textContent=(PER*2-thrown)+' stones';
  $('spin').style.display=touchMode&&(mode=='armed'||mode=='aim')?'block':'none';$('spin').textContent='Spin: '+['out-turn ↶','none','in-turn ↷'][spin+1];
  const H=$('hint'),nm=esc(names[team()]);
+ $('arb').classList.toggle('on',ar);$('arb').textContent=ar?'AR on':'AR';$('pl').textContent=placed?'Move':'Place';
+ $('szl').textContent=placed?`${((TEE+3.66+1.83)*S()).toFixed(1)} m long`:'';
+ if(ar&&!touchMode&&(mode=='aim'||mode=='armed'||mode=='run')){H.innerHTML=!placed?'Point the crosshair at the floor where the house should go, then tap Place.<small>Further away = bigger sheet. Fine-tune with the size slider.</small>':
+  mode=='aim'?`<b>${nm}</b>: point the crosshair where the broom should go, then hold still.<small>Stand where you placed the house from.</small>`:
+  mode=='armed'?`<b>${nm}</b>: push the phone forward to throw!<small>Twist as you push for curl.</small>`:'Shake the phone to sweep!<small>Keep the camera on the sheet to watch it.</small>';return}
  H.innerHTML=mode=='aim'?`<b>${nm}</b>: hold the phone flat and still<small>Tilt left or right to move the skip's broom (your target).</small>`:
   mode=='armed'?(touchMode?`<b>${nm}</b>: drag down from the stone and let go<small>Further = harder. Pick a spin first if you want curl.</small>`:`<b>${nm}</b>: slide the phone forward to throw!<small>Twist it as you push for curl. Harder push = more weight.</small>`):
   mode=='run'?(touchMode?'Rub the screen fast to sweep!<small>Sweeping makes it travel further and curl less.</small>':'Shake the phone to sweep!<small>Sweeping makes it travel further and curl less.</small>'):'';}
@@ -119,7 +148,7 @@ function scoreEnd(){const ds=stones.map(st=>({t:st.team,d:Math.hypot(st.x,st.y-T
  $('nx').onclick=()=>{close();if(fin){score=[0,0];endNo=0}newEnd()}}
 const ov=h=>{$('ov').innerHTML=`<div class="box">${h}</div>`;$('ov').hidden=false},close=()=>{$('ov').hidden=true};
 function setup(){mode='setup';hud();ov(`<h1>Phone curling</h1><p>Two players, one phone, ${ENDS} ends of ${PER} stones each.</p>
- <ol><li>Hold the phone flat, screen up, top pointing down the ice.</li><li>Tilt left or right to move the broom, then hold still.</li><li>When it buzzes, slide the phone forward like delivering a stone. Twist while you push for curl.</li><li>Shake to sweep while it travels. Hand the phone over.</li></ol>
+ <ol><li>Hold the phone flat, screen up, top pointing down the ice.</li><li>Tilt left or right to move the broom, then hold still.</li><li>When it buzzes, slide the phone forward like delivering a stone. Twist while you push for curl.</li><li>Shake to sweep while it travels. Hand the phone over.</li><li>Tap <b>AR</b> any time to put the sheet on the real floor: aim the crosshair, tap Place, resize with the slider.</li></ol>
  <input id="a0" value="${esc(names[0])}" maxlength="14" aria-label="Red player name"><input id="a1" value="${esc(names[1])}" maxlength="14" aria-label="Yellow player name">
  <button class="go" id="st">Start</button>`);
  $('st').onclick=async()=>{names=[0,1].map(i=>$('a'+i).value.trim()||['Red','Yellow'][i]);
@@ -135,6 +164,9 @@ cv.addEventListener('pointermove',e=>{if(!touchMode)return;if(drag){const dy=e.c
  else if(mode=='run')shake=Math.min(30,shake+Math.hypot(e.movementX||0,e.movementY||0)*.25)});
 cv.addEventListener('pointerup',()=>{if(drag){const p=drag.p;drag=null;if(p>.05)release(p,spin)}});
 $('spin').onclick=()=>{spin=spin==1?-1:spin+1;hud()};
+$('arb').onclick=()=>setAR(!ar);
+$('pl').onclick=()=>{if(placed){placed=false;if(mode=='armed')mode='aim';hud()}else placeHere()};
+$('sz').oninput=e=>{mult=+e.target.value;hud()};
 
 /* physics */
 function phys(dt){const mv=stones.filter(x=>x.live);
@@ -150,7 +182,11 @@ function phys(dt){const mv=stones.filter(x=>x.live);
 
 /* sensor logic per frame */
 function sense(dt){
- if(!touchMode){
+ if(ar&&!touchMode){const r=ray();
+  if(r&&placed){const rx=r.x-pin.x,ry=r.y-pin.y;broomT=Math.max(-1.6,Math.min(1.6,(rx*perp[0]+ry*perp[1])/S()))}
+  if(mode=='aim'){steady=placed&&r&&Math.hypot(...lin)<1.2?steady+dt:Math.max(0,steady-dt*2);if(steady>1.1)arm()}
+  if(mode=='armed'&&push&&t-push.start>.45){const p=Math.max(0,Math.min(1,(push.peak-4.5)/16)),y=push.yaw,sp=Math.abs(y)<20?0:(y<0?1:-1);push=null;release(p,sp)}}
+ else if(!touchMode){
   if(orientOK)broomT=Math.max(-1.6,Math.min(1.6,gamma/25*1.6));
   if(mode=='aim'){const flat=!orientOK||(Math.abs(beta)<35&&Math.abs(gamma)<40),still=Math.hypot(...lin)<1.2;steady=flat&&still?steady+dt:Math.max(0,steady-dt*2);if(steady>1.1)arm()}
   if(mode=='armed'&&push&&t-push.start>.45){const p=Math.max(0,Math.min(1,(push.peak-4.5)/16)),y=push.yaw,sp=Math.abs(y)<20?0:(y<0?1:-1);push=null;release(p,sp)}}
@@ -163,7 +199,28 @@ function ring(y,r,c){g.fillStyle=c;g.beginPath();g.arc(X(0),Y(y),r*s,0,7);g.fill
 function stone(st,a=1){const x=X(st.x),y=Y(st.y),r=SR*s;g.globalAlpha=a;g.fillStyle='rgba(10,23,48,.25)';g.beginPath();g.arc(x+r*.15,y+r*.25,r,0,7);g.fill();
  const gr=g.createRadialGradient(x-r*.3,y-r*.3,r*.1,x,y,r);gr.addColorStop(0,'#c9ced6');gr.addColorStop(1,'#6e7682');g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,7);g.fill();
  g.fillStyle=COL[st.team];g.beginPath();g.arc(x,y,r*.62,0,7);g.fill();g.fillStyle='rgba(255,255,255,.5)';g.fillRect(x-r*.12,y-r*.62,r*.24,r*.9);g.globalAlpha=1}
-function draw(){g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0a1730';g.fillRect(0,0,cw,ch);
+function gpoly(pts,fill,stroke,lw){g.beginPath();for(let i=0;i<pts.length;i++){const q=projS(pts[i][0],pts[i][1]);if(!q)return;i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y)}if(fill){g.closePath();g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||2;g.stroke()}}
+const circ=(cx,cy,r)=>Array.from({length:33},(_,i)=>[cx+Math.cos(i/32*6.283)*r,cy+Math.sin(i/32*6.283)*r]);
+function seg(x0,y0,x1,y1,col,lw){const n=24,pts=[];for(let i=0;i<=n;i++)pts.push([x0+(x1-x0)*i/n,y0+(y1-y0)*i/n]);g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false;for(const[x,y] of pts){const q=projS(x,y);if(!q){on=false;continue}on?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y);on=true}g.stroke()}
+function drawAR(){g.clearRect(0,0,cw,ch);
+ if(!placed){const r=ray();g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(cw/2,ch/2,14,0,7);g.moveTo(cw/2-24,ch/2);g.lineTo(cw/2+24,ch/2);g.moveTo(cw/2,ch/2-24);g.lineTo(cw/2,ch/2+24);g.stroke();
+  if(r){const d=Math.hypot(r.x,r.y),sv=[pin,dir,perp,sc,mult];pin=r;dir=[r.x/d,r.y/d];perp=[dir[1],-dir[0]];sc=d/(TEE+3.66);mult=1;
+   gpoly(circ(0,TEE,HR),'rgba(31,95,209,.55)');gpoly(circ(0,TEE,.61),'rgba(226,50,60,.7)');seg(-HW,-3.66,-HW,BACK,'rgba(255,255,255,.6)',2);seg(HW,-3.66,HW,BACK,'rgba(255,255,255,.6)',2);
+   [pin,dir,perp,sc,mult]=sv;g.font='800 16px Archivo';g.textAlign='center';g.fillStyle='#fff';g.shadowColor='#000';g.shadowBlur=8;g.fillText(`House here · ${d.toFixed(1)} m away`,cw/2,ch/2-34);g.shadowBlur=0}
+  return}
+ gpoly([[-HW,-3.66],[HW,-3.66],[HW,BACK],[-HW,BACK]],'rgba(238,245,251,.38)');
+ for(const ty of[0,TEE]){gpoly(circ(0,ty,HR),'rgba(31,95,209,.75)');gpoly(circ(0,ty,1.22),'rgba(238,245,251,.75)');gpoly(circ(0,ty,.61),'rgba(226,50,60,.85)');gpoly(circ(0,ty,.15),'rgba(238,245,251,.9)')}
+ seg(-HW,-3.66,-HW,BACK,'#fff',2);seg(HW,-3.66,HW,BACK,'#fff',2);seg(0,-3.66,0,BACK,'rgba(10,23,48,.5)',1);
+ for(const hy of[HOG,NHOG])seg(-HW,hy,HW,hy,'#e2323c',3);seg(-HW,BACK,HW,BACK,'rgba(10,23,48,.6)',1.5);
+ if(mode=='aim'||mode=='armed'){seg(0,0,broom,TEE,'rgba(255,255,255,.7)',2);const q=projS(broom,TEE);if(q){const pulse=mode=='armed'?1+Math.sin(t*10)*.2:1;g.fillStyle=mode=='armed'?'#ffc928':'#1b2a4a';g.beginPath();g.ellipse(q.x,q.y,Math.max(10,.3*S()*q.s)*pulse,Math.max(5,.12*S()*q.s)*pulse,0,0,7);g.fill();
+   if(mode=='aim'){g.strokeStyle='#ffc928';g.lineWidth=4;g.beginPath();g.arc(q.x,q.y-30,12,-Math.PI/2,-Math.PI/2+Math.min(1,steady/1.1)*6.283);g.stroke()}}
+  g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1.5;g.beginPath();g.arc(cw/2,ch/2,8,0,7);g.stroke()}
+ const sh=shot();
+ for(const st of stones){if(!st.live)continue;const q=projS(st.x,st.y);if(!q)continue;const r=Math.max(6,SR*S()*q.s);
+  g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(q.x+r*.1,q.y+r*.3,r,r*.6,0,0,7);g.fill();g.fillStyle='#9aa1ab';g.beginPath();g.ellipse(q.x,q.y,r,r*.62,0,0,7);g.fill();
+  g.fillStyle=COL[st.team];g.beginPath();g.ellipse(q.x,q.y-r*.2,r*.6,r*.36,0,0,7);g.fill();if(st===sh&&mode!='run'){g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.ellipse(q.x,q.y,r+5,r*.62+4,0,0,7);g.stroke()}}
+ if(mode=='run'&&cur&&cur.live&&sweep){const q=projS(cur.x,cur.y+.6);if(q){g.fillStyle='#1b2a4a';g.fillRect(q.x-14+Math.sin(t*30)*8,q.y-3,28,6)}}}
+function draw(){g.setTransform(dpr,0,0,dpr,0,0);if(ar){drawAR();return}g.fillStyle='#0a1730';g.fillRect(0,0,cw,ch);
  g.fillStyle='#eef5fb';g.fillRect(X(-HW),0,HW*2*s,ch);
  g.fillStyle='rgba(120,160,200,.10)';for(let i=0;i<160;i++){const wy=Math.floor(camY)-12+((i*7.31)%26),wx=((i*1.913)%(HW*2))-HW;g.fillRect(X(wx),Y(wy),1.5,1.5)}
  for(const ty of[0,TEE]){ring(ty,HR,'#1f5fd1');ring(ty,1.22,'#eef5fb');ring(ty,.61,'#e2323c');ring(ty,.15,'#eef5fb')}
