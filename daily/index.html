@@ -149,7 +149,7 @@ async function shoot(){phase='result';const[cn,cd]=CLUBS[club],w=cur.wind,p=Math
  if(practice||!online){P(`<div id="msg">${verdict}</div><p style="text-align:center">${lrls(s)}</p>${green([s],s)}<button class="main" id="ag">${practice?'Another practice shot':'Play again'}</button><button id="bk">Back</button>`);$('ag').onclick=()=>begin(practice);$('bk').onclick=home;return}
  P(`<div id="msg">${verdict}</div><p style="text-align:center">${lrls(s)}</p><p class="note" style="text-align:center">Posting your score…</p>`);
  pending={p_token:token,p_distance:+d.toFixed(2),p_club:cn,p_carry:+carry.toFixed(1),p_long:+long.toFixed(1),p_side:+side.toFixed(1)};await post()}
-async function post(){const {data,error}=await sb.rpc('submit_shot',pending);
+async function post(){P(`<p class="note" style="text-align:center">Posting your score… keep this page open.</p>`);const to=new Promise(r=>setTimeout(()=>r({error:{message:'no reply from the server'}}),12000));const {data,error}=await Promise.race([sb.rpc('submit_shot',pending),to]);
  if(error&&!/used|expired/.test(error.message)){P(`<div class="warn">Couldn't post your score: ${esc(error.message)}. Don't leave this page.</div><button class="main" id="rt">Try again</button>`);$('rt').onclick=post;return}
  token=null;pending=null;if(data)mine=data;else await loadMine();home()}
 async function loadMine(){if(!user){mine=null;return}const {data}=await sb.from('scores').select('*').eq('user_id',user.id).eq('day',DAY).maybeSingle();mine=data}
