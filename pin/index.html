@@ -70,7 +70,7 @@ function clubsUI(){$('clubs').innerHTML=CLUBS.map(([n,d],i)=>`<button data-i="${
  document.querySelectorAll('#clubs button').forEach(b=>b.onclick=()=>pick(+b.dataset.i))}
 function suggest(){let b=0,bd=1e9;CLUBS.forEach(([,d],i)=>{const x=Math.abs(d*(1+wind[0]*.012)-pin);if(x<bd){bd=x;b=i}});return b}
 function newHole(){pin=Math.round(55+Math.random()*165);wind=[(Math.random()*2-1)*6,(Math.random()*2-1)*6];cur=0;turn()}
-function turn(){phase='club';club=null;$('pl').textContent=P().name;$('hn').textContent=`Hole ${hole+1} of ${HOLES}`;$('big').innerHTML=`${pin}<small>m</small>`;$('sub').textContent=windTxt();
+function turn(){phase='club';club=null;$('pl').textContent=P().name;$('hn').textContent=`Hole ${hole+1} of ${HOLES}`;$('big').innerHTML=`${pin}<small>m</small>`;$('sub').textContent=windTxt()+' · Caddie: '+CLUBS[suggest()][0];
  $('clubs').hidden=false;clubsUI();$('ring').hidden=true;$('green').hidden=true;$('go').hidden=true;$('msg').textContent='Pick your club';
  speak(`${players.length>1?P().name+'. ':''}${pin} metres. ${windTxt()}. Caddie says ${CLUBS[suggest()][0]}.`)}
 function pick(i){club=i;clubsUI();phase='address';steady=0;$('ring').hidden=false;$('msg').textContent='Grip the phone like a club and hold still';speak(CLUBS[i][0]+'. Address the ball.')}
