@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Closest to the pin</title>
-<meta name="claude:search" content="A motion-controlled closest-to-the-pin golf game for phones. The game announces the distance and wind, you pick a club, hold the phone still and swing it like a club; it reports how far from the pin you finished. Pass-and-play for up to four players over five holes. Also known as a nearest-the-pin challenge or golf swing game.">
+<meta name="claude:search" content="A motion-controlled closest-to-the-pin golf game for phones. The game shows the distance and wind, you pick a club, hold the phone still and swing it like a club; it reports how far from the pin you finished. Pass-and-play for up to four players over five holes. Also known as a nearest-the-pin challenge or golf swing game.">
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: calm caddie, big numbers, nothing else
@@ -54,7 +54,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const CLUBS=[['Driver',210],['3 wood',190],['5 iron',160],['6 iron',150],['7 iron',140],['8 iron',130],['9 iron',120],['PW',105],['GW',90],['SW',75],['LW',55]];
 const HOLES=5;
 const store={get(k,d){try{const v=localStorage.getItem('ctp_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ctp_'+k,JSON.stringify(v))}catch(e){}}};
-let names=store.get('names',['Player 1']),players=[],hole=0,cur=0,pin=0,wind=[0,0],club=null,phase='idle',steady=0,armT=0,sw=null,last=0,voice=store.get('voice',true);
+let names=store.get('names',['Player 1']),players=[],hole=0,cur=0,pin=0,wind=[0,0],club=null,phase='idle',steady=0,armT=0,sw=null,last=0,voice=false;
 /* sensors */
 let lin=0,motOK=false,grav=null;
 addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;motOK=true;const a=e.acceleration;let L;
@@ -95,14 +95,14 @@ function final(){phase='end';const ranked=players.slice().sort((a,b)=>a.best.d-b
  speak(`${ranked[0].name} wins, ${ranked[0].best.d.toFixed(1)} metres from the pin.`);
  $('ag').onclick=()=>start(false);$('ch').onclick=setup}
 const ov=h=>{$('ov').innerHTML=h;$('ov').hidden=false};
-function setup(){ov(`<h1>Closest to the pin</h1><p>Hear the distance, pick a club, hold still, then swing the phone like a club. Twist your wrists through impact and it'll go left or right.</p>
+function setup(){ov(`<h1>Closest to the pin</h1><p>See the distance, pick a club, hold still, then swing the phone like a club. Twist your wrists through impact and it'll go left or right.</p>
  ${names.map((n,i)=>`<input id="n${i}" value="${esc(n)}" maxlength="14" aria-label="Player ${i+1} name">`).join('')}
- <div class="row"><button id="add">Add player</button><button id="rem">Remove</button></div><button id="vo">Voice: ${voice?'on':'off'}</button><button id="st" style="background:#fff;color:#0d2a1a">Tee it up</button>`);
+ <div class="row"><button id="add">Add player</button><button id="rem">Remove</button></div><button id="st" style="background:#fff;color:#0d2a1a">Tee it up</button>`);
  const keep=()=>names=names.map((_,i)=>$('n'+i).value.trim()||'Player '+(i+1));
  $('add').onclick=()=>{keep();if(names.length<4){names.push('Player '+(names.length+1));setup()}};$('rem').onclick=()=>{keep();if(names.length>1){names.pop();setup()}};
- $('vo').onclick=()=>{keep();voice=!voice;setup()};$('st').onclick=()=>{keep();start(true)}}
-async function start(ask){store.set('names',names);store.set('voice',voice);
- if(ask){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}beep(660,.05,.04);speak(' ')}
+ $('st').onclick=()=>{keep();start(true)}}
+async function start(ask){store.set('names',names);
+ if(ask){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}beep(660,.05,.04);}
  players=names.map(n=>({name:n,shots:[],best:null}));hole=0;$('ov').hidden=true;newHole();
  setTimeout(()=>{if(!motOK){ov(`<h1>No motion sensors</h1><p>Open this page in Safari or Chrome on your phone and allow motion access when asked.</p><button id="rt" style="background:#fff;color:#0d2a1a">Try again</button>`);$('rt').onclick=setup}},900)}
 /* loop */
